@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sticky Notes</title>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f0ece3;
+    --paper: #fdfaf3;
+    --ink: #2c2416;
+    --ink-soft: #7a6e5f;
+    --line: #e8e0d0;
+    --accent: #d4612a;
+    --shadow: rgba(44, 36, 22, 0.12);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background-color: var(--bg);
+    min-height: 100vh;
+    overflow-x: hidden;
+    background-image:
+      radial-gradient(circle at 20% 20%, rgba(212,97,42,0.06) 0%, transparent 50%),
+      radial-gradient(circle at 80% 80%, rgba(74,124,89,0.06) 0%, transparent 50%),
+      url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23c4b99a' fill-opacity='0.12'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+    user-select: none;
+  }
+
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: rgba(240, 236, 227, 0.88);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(196,185,154,0.3);
+  }
+
+  .logo {
+    font-family: 'Caveat', cursive;
+    font-size: 2.2rem;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .logo-pin { font-size: 1.5rem; transform: rotate(-15deg); display: inline-block; }
+
+  .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+  .note-count {
+    font-size: 0.78rem; font-weight: 500; color: var(--ink-soft);
+    letter-spacing: 0.05em; text-transform: uppercase;
+    background: var(--paper); border: 1px solid var(--line);
+    padding: 5px 12px; border-radius: 20px;
+  }
+
+  .hint-badge {
+    font-size: 0.73rem; color: var(--ink-soft);
+    display: flex; align-items: center; gap: 5px; opacity: 0.65;
+  }
+
+  .add-btn {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--ink); color: #fdfaf3; border: none;
+    padding: 10px 20px; border-radius: 100px;
+    font-family: 'DM Sans', sans-serif; font-size: 0.88rem; font-weight: 500;
+    cursor: pointer;
+    transition: transform 0.15s, background 0.15s, box-shadow 0.15s;
+    box-shadow: 0 3px 12px var(--shadow); white-space: nowrap; user-select: none;
+  }
+  .add-btn:hover { background: var(--accent); transform: translateY(-2px); box-shadow: 0 6px 20px rgba(212,97,42,0.3); }
+  .add-btn:active { transform: translateY(0); }
+
+  /* ── Canvas ── */
+  #board {
+    position: relative;
+    width: 100%;
+    min-height: calc(100vh - 65px);
+  }
+
+  /* ── Notes ── */
+  .note {
+    position: absolute;
+    width: 240px;
+    border-radius: 3px;
+    box-shadow: 2px 4px 16px var(--shadow), 0 1px 3px rgba(44,36,22,0.08);
+    transform: rotate(var(--tilt));
+    transition: box-shadow 0.2s, transform 0.15s;
+    animation: noteIn 0.32s cubic-bezier(.34,1.56,.64,1) both;
+    overflow: visible;
+    touch-action: none;
+  }
+
+  @keyframes noteIn {
+    from { opacity:0; transform:rotate(var(--tilt)) scale(0.82) translateY(12px); }
+    to   { opacity:1; transform:rotate(var(--tilt)) scale(1); }
+  }
+
+  .note.is-dragging {
+    box-shadow: 8px 16px 40px rgba(44,36,22,0.28), 0 4px 8px rgba(44,36,22,0.12);
+    transform: rotate(calc(var(--tilt) * 0.4)) scale(1.05) !important;
+    transition: box-shadow 0.1s, transform 0.1s;
+    z-index: 9999 !important;
+    cursor: grabbing !important;
+  }
+
+  /* Tape strip doubles as a visual grip cue */
+  .note-tape {
+    position: absolute; top: -11px; left: 50%;
+    transform: translateX(-50%) rotate(-2deg);
+    width: 52px; height: 24px;
+    background: rgba(255,255,255,0.55); border-radius: 2px; z-index: 2;
+    backdrop-filter: blur(2px); border: 1px solid rgba(255,255,255,0.8);
+    cursor: grab; transition: background 0.15s;
+  }
+  .note-tape:hover { background: rgba(255,255,255,0.82); }
+  .note.is-dragging .note-tape { cursor: grabbing; }
+
+  /* Subtle grab handle bar at top of card */
+  .drag-handle {
+    position: absolute; top: 0; left: 0; right: 0; height: 24px;
+    cursor: grab; z-index: 3;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; transition: opacity 0.15s;
+  }
+  .note:hover .drag-handle { opacity: 1; }
+  .note.is-dragging .drag-handle { opacity: 1; cursor: grabbing; }
+
+  .drag-dots { display: flex; gap: 3px; pointer-events: none; }
+  .drag-dots span { width: 3px; height: 3px; border-radius: 50%; background: rgba(44,36,22,0.22); display: block; }
+
+  .note-inner {
+    padding: 26px 16px 10px; position: relative;
+    border-radius: 3px 3px 0 0; overflow: hidden;
+  }
+  .note-inner::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background-image: repeating-linear-gradient(transparent,transparent 27px,rgba(0,0,0,0.07) 27px,rgba(0,0,0,0.07) 28px);
+    background-position: 0 36px;
+  }
+
+  .note textarea {
+    width: 100%; border: none; background: transparent; resize: none;
+    font-family: 'Caveat', cursive; font-size: 1.25rem; font-weight: 400;
+    color: #2c2416; line-height: 28px; min-height: 120px; outline: none;
+    position: relative; z-index: 1; caret-color: var(--accent);
+    user-select: text; cursor: text;
+  }
+  .note textarea::placeholder { color: rgba(44,36,22,0.28); font-style: italic; }
+
+  .note-footer {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 7px 14px 11px; position: relative; z-index: 1;
+    border-radius: 0 0 3px 3px;
+  }
+  .note-date { font-size: 0.68rem; font-weight: 500; color: rgba(44,36,22,0.38); letter-spacing: 0.03em; text-transform: uppercase; }
+  .note-actions { display: flex; gap: 6px; position: relative; }
+
+  .color-btn, .del-btn {
+    width: 27px; height: 27px; border-radius: 50%; border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform 0.15s, background 0.15s, color 0.15s;
+    background: rgba(44,36,22,0.08); color: rgba(44,36,22,0.45);
+  }
+  .color-btn:hover { transform: scale(1.2); }
+  .del-btn:hover   { transform: scale(1.15); background: rgba(200,50,30,0.15); color: #c8321e; }
+
+  .color-picker {
+    position: absolute; bottom: 36px; right: 0;
+    background: var(--paper); border: 1px solid var(--line);
+    border-radius: 12px; padding: 9px;
+    display: none; gap: 6px; flex-wrap: wrap; width: 122px;
+    box-shadow: 0 8px 24px var(--shadow); z-index: 200;
+  }
+  .color-picker.open { display: flex; }
+
+  .color-dot {
+    width: 25px; height: 25px; border-radius: 50%; cursor: pointer;
+    border: 2px solid transparent; flex-shrink: 0;
+    transition: transform 0.15s, border-color 0.15s;
+  }
+  .color-dot:hover  { transform: scale(1.2); }
+  .color-dot.active { border-color: rgba(44,36,22,0.5); }
+
+  /* Colour themes */
+  .note[data-color="yellow"] .note-inner,
+  .note[data-color="yellow"] .note-footer { background: #fef9c3; }
+  .note[data-color="yellow"] .note-tape   { background: rgba(253,224,71,0.4); }
+  .note[data-color="pink"]   .note-inner,
+  .note[data-color="pink"]   .note-footer { background: #ffe4e8; }
+  .note[data-color="pink"]   .note-tape   { background: rgba(251,113,133,0.3); }
+  .note[data-color="blue"]   .note-inner,
+  .note[data-color="blue"]   .note-footer { background: #e0f2fe; }
+  .note[data-color="blue"]   .note-tape   { background: rgba(125,211,252,0.4); }
+  .note[data-color="green"]  .note-inner,
+  .note[data-color="green"]  .note-footer { background: #dcfce7; }
+  .note[data-color="green"]  .note-tape   { background: rgba(74,222,128,0.35); }
+  .note[data-color="purple"] .note-inner,
+  .note[data-color="purple"] .note-footer { background: #f3e8ff; }
+  .note[data-color="purple"] .note-tape   { background: rgba(192,132,252,0.3); }
+  .note[data-color="peach"]  .note-inner,
+  .note[data-color="peach"]  .note-footer { background: #ffedd5; }
+  .note[data-color="peach"]  .note-tape   { background: rgba(251,146,60,0.3); }
+
+  /* Empty state */
+  .empty {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    text-align: center; color: var(--ink-soft); pointer-events: none;
+    animation: fadeIn 0.5s ease both;
+  }
+  @keyframes fadeIn { from{opacity:0;transform:translate(-50%,-44%);} to{opacity:1;transform:translate(-50%,-50%);} }
+  .empty-icon { font-size:3.2rem; margin-bottom:14px; opacity:0.35; display:block; animation:wobble 3s ease-in-out infinite; }
+  @keyframes wobble { 0%,100%{transform:rotate(-6deg);} 50%{transform:rotate(6deg);} }
+  .empty h2 { font-family:'Caveat',cursive; font-size:1.7rem; font-weight:700; color:var(--ink); margin-bottom:5px; }
+  .empty p  { font-size:0.88rem; max-width:240px; margin:0 auto; line-height:1.55; }
+
+  @media (max-width: 480px) {
+    header { padding: 12px 14px; }
+    .logo  { font-size: 1.85rem; }
+    .add-btn span { display: none; }
+    .add-btn { padding: 10px 13px; }
+    .hint-badge { display: none; }
+    .note { width: 200px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <span class="logo-pin">📌</span> Sticky Notes
+  </div>
+  <div class="header-right">
+    <span class="hint-badge">
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+        <path d="M5 2.5L2.5 5l2.5 2.5M7 2.5L9.5 5 7 7.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      Drag to reposition
+    </span>
+    <span class="note-count" id="note-count">0 notes</span>
+    <button class="add-btn" onclick="addNote()">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+        <path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+      <span>New note</span>
+    </button>
+  </div>
+</header>
+
+<div id="board"></div>
+
+<script>
+  const COLORS       = ['yellow','pink','blue','green','purple','peach'];
+  const COLOR_HEX    = {yellow:'#fef08a',pink:'#fecdd3',blue:'#bae6fd',green:'#bbf7d0',purple:'#e9d5ff',peach:'#fed7aa'};
+  const TILTS        = [-2.5,-1.5,0,1,2,-1,1.5,-0.5,2.5,0.5];
+  const PLACEHOLDERS = ["Jot something down…","What's on your mind?","A brilliant idea…","Don't forget…","Remember to…","Important thing…"];
+  const NOTE_W       = 240;
+
+  let notes    = [];
+  let zCounter = 10;
+  let drag     = null;
+
+  /* ── Persistence ── */
+  function load() {
+    try { notes = JSON.parse(localStorage.getItem('sticky-notes') || '[]'); }
+    catch { notes = []; }
+    // Back-compat: add positions to notes saved before this version
+    notes.forEach(n => {
+      if (n.x == null) { n.x = randomX(); n.y = randomY(); }
+      if (n.z == null) { n.z = zCounter++; }
+    });
+    render();
+  }
+
+  function save() {
+    localStorage.setItem('sticky-notes', JSON.stringify(notes));
+    const c = notes.length;
+    document.getElementById('note-count').textContent = c + (c === 1 ? ' note' : ' notes');
+  }
+
+  /* ── Position helpers ── */
+  function randomX() {
+    const vw = Math.max(window.innerWidth, 320);
+    return Math.floor(Math.random() * Math.max(vw - NOTE_W - 60, 20)) + 20;
+  }
+  function randomY() {
+    return Math.floor(Math.random() * 220) + 20;
+  }
+
+  /* ── Add / Delete ── */
+  function addNote() {
+    const note = {
+      id:    Date.now(),
+      text:  '',
+      color: COLORS[Math.floor(Math.random() * COLORS.length)],
+      tilt:  TILTS[Math.floor(Math.random() * TILTS.length)],
+      date:  new Date().toLocaleDateString('en-GB', {day:'numeric',month:'short'}),
+      x:     randomX(),
+      y:     randomY(),
+      z:     ++zCounter
+    };
+    notes.unshift(note);
+    save();
+    mountNote(note);
+    updateEmpty();
+    // Scroll so the new note is visible, then focus
+    setTimeout(() => {
+      const ta = document.getElementById('ta-' + note.id);
+      if (ta) { ta.focus(); }
+    }, 60);
+  }
+
+  function deleteNote(id) {
+    const el = document.getElementById('note-' + id);
+    if (el) {
+      el.style.transition = 'transform 0.2s, opacity 0.2s';
+      el.style.transform  = 'rotate(12deg) scale(0.78)';
+      el.style.opacity    = '0';
+      setTimeout(() => {
+        el.remove();
+        notes = notes.filter(n => n.id !== id);
+        save();
+        updateEmpty();
+      }, 200);
+    }
+  }
+
+  /* ── Render ── */
+  function render() {
+    const board = document.getElementById('board');
+    board.innerHTML = '';
+    notes.forEach(n => mountNote(n));
+    updateEmpty();
+  }
+
+  function updateEmpty() {
+    const board    = document.getElementById('board');
+    const existing = board.querySelector('.empty');
+    if (notes.length === 0) {
+      if (!existing) {
+        board.insertAdjacentHTML('beforeend',
+          `<div class="empty">
+            <span class="empty-icon">🗒️</span>
+            <h2>No notes yet</h2>
+            <p>Tap "New note" to capture your thoughts, ideas, and reminders.</p>
+          </div>`);
+      }
+    } else {
+      if (existing) existing.remove();
+    }
+    const c = notes.length;
+    document.getElementById('note-count').textContent = c + (c === 1 ? ' note' : ' notes');
+  }
+
+  function mountNote(n) {
+    const board   = document.getElementById('board');
+    const idx     = notes.indexOf(n);
+    const ph      = PLACEHOLDERS[idx >= 0 ? idx % PLACEHOLDERS.length : 0];
+    const escaped = (n.text || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const colorDots = COLORS.map(c =>
+      `<div class="color-dot${n.color===c?' active':''}" data-c="${c}"
+        style="background:${COLOR_HEX[c]}"
+        onclick="setColor(${n.id},'${c}');toggleColorPicker(${n.id})"></div>`
+    ).join('');
+
+    board.insertAdjacentHTML('beforeend', `
+      <div class="note" id="note-${n.id}" data-color="${n.color}"
+           style="--tilt:${n.tilt}deg; left:${n.x}px; top:${n.y}px; z-index:${n.z};">
+        <div class="note-tape"></div>
+        <div class="drag-handle">
+          <div class="drag-dots">
+            <span></span><span></span><span></span>
+            <span></span><span></span><span></span>
+          </div>
+        </div>
+        <div class="note-inner">
+          <textarea id="ta-${n.id}"
+            placeholder="${ph}"
+            oninput="updateText(${n.id},this.value);autoResize(this)"
+            onkeydown="if(event.key==='Tab')event.preventDefault();"
+            onmousedown="bringToFront(${n.id})"
+          >${escaped}</textarea>
+        </div>
+        <div class="note-footer">
+          <span class="note-date">${n.date}</span>
+          <div class="note-actions">
+            <button class="color-btn" title="Change colour" onclick="toggleColorPicker(${n.id},this)">
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+                <circle cx="6.5" cy="6.5" r="5.5" stroke="currentColor" stroke-width="1.5"/>
+                <circle cx="6.5" cy="6.5" r="2" fill="currentColor"/>
+              </svg>
+            </button>
+            <div class="color-picker" id="cp-${n.id}">${colorDots}</div>
+            <button class="del-btn" title="Delete note" onclick="deleteNote(${n.id})">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>`);
+
+    const el = document.getElementById('note-' + n.id);
+    autoResize(el.querySelector('textarea'));
+    attachDrag(el, n.id);
+  }
+
+  /* ── Drag & Drop ── */
+  function isDraggableTarget(t) {
+    return !t.closest('textarea') &&
+           !t.closest('.color-btn') &&
+           !t.closest('.del-btn') &&
+           !t.closest('.color-picker');
+  }
+
+  function attachDrag(el, id) {
+    el.addEventListener('mousedown', e => {
+      if (!isDraggableTarget(e.target)) return;
+      e.preventDefault();
+      startDrag(e.clientX, e.clientY, id, el);
+    });
+    el.addEventListener('touchstart', e => {
+      if (!isDraggableTarget(e.target)) return;
+      const t = e.touches[0];
+      startDrag(t.clientX, t.clientY, id, el);
+    }, { passive: true });
+  }
+
+  function startDrag(cx, cy, id, el) {
+    bringToFront(id);
+    const rect = el.getBoundingClientRect();
+    drag = { id, el, offX: cx - rect.left, offY: cy - rect.top, moved: false };
+    el.classList.add('is-dragging');
+    document.querySelectorAll('.color-picker.open').forEach(p => p.classList.remove('open'));
+  }
+
+  function moveDrag(cx, cy) {
+    if (!drag) return;
+    drag.moved = true;
+    const board = document.getElementById('board');
+    const bRect = board.getBoundingClientRect();
+    let nx = cx - bRect.left - drag.offX;
+    let ny = cy - bRect.top  - drag.offY;
+    // Clamp horizontally; allow free vertical scroll
+    nx = Math.max(0, Math.min(nx, board.offsetWidth - drag.el.offsetWidth));
+    ny = Math.max(0, ny);
+    drag.el.style.left = nx + 'px';
+    drag.el.style.top  = ny + 'px';
+  }
+
+  function endDrag() {
+    if (!drag) return;
+    drag.el.classList.remove('is-dragging');
+    if (drag.moved) {
+      const n = notes.find(n => n.id === drag.id);
+      if (n) {
+        n.x = parseInt(drag.el.style.left, 10);
+        n.y = parseInt(drag.el.style.top,  10);
+        save();
+      }
+    }
+    drag = null;
+  }
+
+  document.addEventListener('mousemove',   e => moveDrag(e.clientX, e.clientY));
+  document.addEventListener('touchmove',   e => { if(drag){ const t=e.touches[0]; moveDrag(t.clientX,t.clientY); }}, {passive:true});
+  document.addEventListener('mouseup',     endDrag);
+  document.addEventListener('touchend',    endDrag);
+  document.addEventListener('touchcancel', endDrag);
+
+  /* ── Z-ordering ── */
+  function bringToFront(id) {
+    const n  = notes.find(n => n.id === id);
+    const el = document.getElementById('note-' + id);
+    if (!n || !el) return;
+    n.z = ++zCounter;
+    el.style.zIndex = n.z;
+    // Don't call save() here on every click — only on mouseup/drag end & explicit text changes
+  }
+
+  /* ── Text & Colour ── */
+  function updateText(id, text) {
+    const n = notes.find(n => n.id === id);
+    if (n) { n.text = text; save(); }
+  }
+
+  function setColor(id, color) {
+    const n = notes.find(n => n.id === id);
+    if (!n) return;
+    n.color = color;
+    save();
+    const noteEl = document.getElementById('note-' + id);
+    if (noteEl) {
+      noteEl.dataset.color = color;
+      noteEl.querySelectorAll('.color-dot').forEach(d =>
+        d.classList.toggle('active', d.dataset.c === color));
+    }
+  }
+
+  function toggleColorPicker(id) {
+    const picker = document.getElementById('cp-' + id);
+    if (!picker) return;
+    const isOpen = picker.classList.contains('open');
+    document.querySelectorAll('.color-picker.open').forEach(p => p.classList.remove('open'));
+    if (!isOpen) picker.classList.add('open');
+  }
+
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.color-btn') && !e.target.closest('.color-picker'))
+      document.querySelectorAll('.color-picker.open').forEach(p => p.classList.remove('open'));
+  });
+
+  function autoResize(ta) {
+    ta.style.height = 'auto';
+    ta.style.height = ta.scrollHeight + 'px';
+  }
+
+  load();
+</script>
+</body>
+</html>
